@@ -36,3 +36,22 @@ jobs:
         run: |
           lake exe cache get
           lake build
+      - name: Audit axioms
+        run: |
+          printf 'module\n\npublic import Solution\n\n#print axioms Erdos55.erdos_55\n' > AxiomCheck.lean
+          set -o pipefail
+          lake env lean AxiomCheck.lean | tee axioms.txt
+          python3 - <<'EOF'
+          import re, sys
+          text = open('axioms.txt').read()
+          if 'sorry' in text:
+              print('SORRY in Solution path'); sys.exit(1)
+          m = re.search(r'depends on axioms: \[([^\]]*)\]', text)
+          if not m:
+              print('no axioms line found'); sys.exit(1)
+          axioms = {a.strip() for a in m.group(1).split(',') if a.strip()}
+          permitted = {'propext', 'Classical.choice', 'Quot.sound'}
+          print('axioms:', sorted(axioms))
+          if not axioms <= permitted:
+              print('non-standard axioms:', sorted(axioms - permitted)); sys.exit(1)
+          EOF
